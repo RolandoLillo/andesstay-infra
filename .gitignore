@@ -1,5 +1,11 @@
 # Secrets / configuracion local
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+*secret*
 *.local
 
 # Logs y temporales
