@@ -29,7 +29,7 @@ Desplegar los 3 brokers con la variable parametrizada en `1`:
 
 ```bash
 export KAFKA_MIN_INSYNC_REPLICAS=1
-docker compose --env-file .env -f apps/compose.yml up -d --no-deps zookeeper kafka kafka-2 kafka-3
+docker compose --env-file .env -f apps/compose.yml up -d --no-deps zookeeper zookeeper-2 zookeeper-3 kafka kafka-2 kafka-3
 ```
 
 Si el broker 1 cambia de listeners, recrearlo conservando `kafka_data`; no se pierden topics ni offsets.

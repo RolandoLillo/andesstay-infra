@@ -20,7 +20,7 @@ Checklist operativo para desplegar AndesStay en una instancia **Amazon Linux 202
 
 ### Advertencia sobre `t3.micro`
 
-`t3.micro` tiene **1 vCPU y 1 GB de RAM**. Este stack levanta PostgreSQL, Zookeeper, Kafka, dos nodos RabbitMQ, cinco microservicios Spring Boot, el BFF y el frontend nginx. El build de Docker y los JVM pueden agotar la memoria y provocar que Docker termine procesos por OOM.
+`t3.micro` tiene **1 vCPU y 1 GB de RAM**. Este stack levanta PostgreSQL, un ensemble Zookeeper de 3 nodos, 3 brokers Kafka, dos nodos RabbitMQ, cinco microservicios Spring Boot, el BFF y el frontend nginx. El build de Docker y los JVM pueden agotar la memoria y provocar que Docker termine procesos por OOM.
 
 Recomendación:
 

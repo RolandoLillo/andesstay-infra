@@ -50,7 +50,7 @@ El ecosistema sigue un patrón **Gateway ──► BFF ──► Microservicios*
 
 ### Redes Docker
 
-* `backend-net` (**interna**, `internal: true`): red de datos y de servicio. Aísla `postgres-db`, `zookeeper`, `kafka`, `rabbitmq-1`, `rabbitmq-2` y los microservicios `ms-reservations`, `ms-catalog`, `ms-audit` y `ms-notify`. **No tiene salida a Internet** y no es alcanzable desde el host, salvo por los puertos publicados explícitamente (`kafka:9092`, `rabbitmq-1:5672/15672`).
+* `backend-net` (**interna**, `internal: true`): red de datos y de servicio. Aísla `postgres-db`, `zookeeper`, `zookeeper-2`, `zookeeper-3`, `kafka`, `kafka-2`, `kafka-3`, `rabbitmq-1`, `rabbitmq-2` y los microservicios `ms-reservations`, `ms-catalog`, `ms-audit` y `ms-notify`. **No tiene salida a Internet** y no es alcanzable desde el host, salvo por los puertos publicados explícitamente (`kafka:9092`, `rabbitmq-1:5672/15672`).
 * `gateway-net` (**pública**): red de borde. `ms-bff` publica el `8080` y `rabbitmq-1` publica `5672`/`15672`; es el único punto de entrada para el **API Gateway** (en EC2) y para la Management UI de RabbitMQ.
 
 > Nota: Docker solo publica puertos de contenedores que participan en al menos una red **no interna**. Por eso `rabbitmq-1` (el nodo que expone la UI) se conecta además a `gateway-net`; `rabbitmq-2` permanece solo en `backend-net`.
@@ -111,7 +111,7 @@ El archivo `apps/compose.yml` orquesta los componentes, aislando la persistencia
 | `frontend`       | interno     | `gateway-net`                        | SPA Angular servida por nginx con build args `ANDESSTAY_*`; sin puerto publicado |
 | `caddy`          | `80`, `443` | `gateway-net`                        | HTTPS con Let's Encrypt para `${FRONTEND_DOMAIN}`; proxy a `frontend:80` |
 
-> Los servicios de datos/mensajería (`postgres-db`, `zookeeper`, `kafka`, `rabbitmq-1`, `rabbitmq-2`) y los microservicios (`ms-reservations`, `ms-catalog`, `ms-audit`, `ms-notify`, `ms-rabbit-admin`) viven en `backend-net` (red interna). `ms-bff`, `rabbitmq-1`, `frontend` y `caddy` participan en `gateway-net`; solo `ms-bff` (`8080`) y `caddy` (`80`/`443`) exponen puertos al host, y RabbitMQ queda limitado a `127.0.0.1`.
+> Los servicios de datos/mensajería (`postgres-db`, `zookeeper`, `zookeeper-2`, `zookeeper-3`, `kafka`, `kafka-2`, `kafka-3`, `rabbitmq-1`, `rabbitmq-2`) y los microservicios (`ms-reservations`, `ms-catalog`, `ms-audit`, `ms-notify`, `ms-rabbit-admin`) viven en `backend-net` (red interna). `ms-bff`, `rabbitmq-1`, `frontend` y `caddy` participan en `gateway-net`; solo `ms-bff` (`8080`) y `caddy` (`80`/`443`) exponen puertos al host, y RabbitMQ queda limitado a `127.0.0.1`.
 
 ### Topología de Red y Acceso a Kafka
 
@@ -127,10 +127,10 @@ Kafka se configura con **dos listeners** para separar el tráfico de la red inte
 
 ```bash
 # Desde un contenedor de backend-net
-bootstrap=kafka:29092
+bootstrap=kafka:29092,kafka-2:29092,kafka-3:29092
 
 # Desde el host local
-bootstrap=localhost:9092
+bootstrap=localhost:9092,localhost:9093,localhost:9094
 ```
 
 > ⚠️ Usar `kafka:9092` desde dentro de la red **no funciona**: el broker anuncia `localhost:9092` en ese listener y el cliente terminaría conectándose a su propio `localhost`.
