@@ -151,6 +151,26 @@ services:
     networks:
       - backend-net
 
+  ms-kafka-admin:
+    build:
+      context: https://github.com/HeOlivares/andesstay-ms-kafka-admin.git#main
+      dockerfile: Dockerfile
+    image: andesstay/ms-kafka-admin:latest
+    container_name: andesstay-ms-kafka-admin
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8086
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092,kafka-2:29092,kafka-3:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
+        condition: service_healthy
+    networks:
+      - backend-net
+
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.1
     container_name: andesstay-zookeeper
