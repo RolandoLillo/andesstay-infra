@@ -33,7 +33,7 @@ services:
       DB_URL: jdbc:postgresql://postgres-db:5432/andesstay_db
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_BOOTSTRAP_SERVERS: "${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092,kafka-2:29092,kafka-3:29092}"
       SPRING_RABBITMQ_ADDRESSES: rabbitmq-1:5672,rabbitmq-2:5672
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -84,7 +84,7 @@ services:
       DB_URL: jdbc:postgresql://postgres-db:5432/andesstay_db
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: "${SPRING_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092,kafka-2:29092,kafka-3:29092}"
     depends_on:
       postgres-db:
         condition: service_healthy
@@ -109,7 +109,7 @@ services:
       SPRING_RABBITMQ_ADDRESSES: rabbitmq-1:5672,rabbitmq-2:5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: "${SPRING_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092,kafka-2:29092,kafka-3:29092}"
       SPRING_KAFKA_LISTENER_AUTO_STARTUP: "${NOTIFY_KAFKA_AUTO_STARTUP:-false}"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8083/api/notify/health"]
@@ -156,16 +156,69 @@ services:
     container_name: andesstay-zookeeper
     restart: unless-stopped
     environment:
+      ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 10
+      ZOOKEEPER_SYNC_LIMIT: 5
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "srvr,ruok,mntr"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
     volumes:
       - zookeeper_data:/var/lib/zookeeper/data
       - zookeeper_log:/var/lib/zookeeper/log
     healthcheck:
-      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep -q 'Mode:'"]
+      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 30s
+    networks:
+      - backend-net
+
+  zookeeper-2:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: andesstay-zookeeper-2
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_SERVER_ID: 2
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 10
+      ZOOKEEPER_SYNC_LIMIT: 5
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "srvr,ruok,mntr"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
+    volumes:
+      - zookeeper2_data:/var/lib/zookeeper/data
+      - zookeeper2_log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - backend-net
+
+  zookeeper-3:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: andesstay-zookeeper-3
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_SERVER_ID: 3
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 10
+      ZOOKEEPER_SYNC_LIMIT: 5
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "srvr,ruok,mntr"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
+    volumes:
+      - zookeeper3_data:/var/lib/zookeeper/data
+      - zookeeper3_log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
       start_period: 30s
     networks:
       - backend-net
@@ -177,9 +230,13 @@ services:
     depends_on:
       zookeeper:
         condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
+        condition: service_healthy
     environment:
       KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_PUBLIC_PORT:-9092}
@@ -189,7 +246,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${KAFKA_TRANSACTION_STATE_LOG_MIN_ISR:-2}
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}"
     ports:
       - "${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_PUBLIC_PORT:-9092}:9092"
@@ -212,9 +269,13 @@ services:
     depends_on:
       zookeeper:
         condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
+        condition: service_healthy
     environment:
       KAFKA_BROKER_ID: 2
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-2:29092,EXTERNAL://${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_BROKER_2_PUBLIC_PORT:-9093}
@@ -224,7 +285,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${KAFKA_TRANSACTION_STATE_LOG_MIN_ISR:-2}
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}"
     ports:
       - "${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_BROKER_2_PUBLIC_PORT:-9093}:9092"
@@ -247,9 +308,13 @@ services:
     depends_on:
       zookeeper:
         condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
+        condition: service_healthy
     environment:
       KAFKA_BROKER_ID: 3
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:29092,EXTERNAL://${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_BROKER_3_PUBLIC_PORT:-9094}
@@ -259,7 +324,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR:-3}
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${KAFKA_TRANSACTION_STATE_LOG_MIN_ISR:-2}
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}"
     ports:
       - "${KAFKA_PUBLIC_HOST:-127.0.0.1}:${KAFKA_BROKER_3_PUBLIC_PORT:-9094}:9092"
@@ -320,12 +385,22 @@ services:
           --bootstrap-server kafka:29092,kafka-2:29092,kafka-3:29092 \
           --topic ${RESERVATIONS_EVENTS_TOPIC:-reservations.events} \
           --partitions ${KAFKA_TOPIC_PARTITIONS:-3} \
-          --replication-factor ${KAFKA_TOPIC_REPLICATION_FACTOR:-3}
+          --replication-factor ${KAFKA_TOPIC_REPLICATION_FACTOR:-3} \
+          --config cleanup.policy=delete \
+          --config retention.ms=${RESERVATIONS_EVENTS_RETENTION_MS:-604800000}
         kafka-topics --create --if-not-exists \
           --bootstrap-server kafka:29092,kafka-2:29092,kafka-3:29092 \
           --topic ${RESERVATIONS_ACTIVITY_TOPIC:-reservations.activity} \
           --partitions ${KAFKA_TOPIC_PARTITIONS:-3} \
-          --replication-factor ${KAFKA_TOPIC_REPLICATION_FACTOR:-3}
+          --replication-factor ${KAFKA_TOPIC_REPLICATION_FACTOR:-3} \
+          --config cleanup.policy=delete \
+          --config retention.ms=${RESERVATIONS_ACTIVITY_RETENTION_MS:-86400000}
+        kafka-configs --bootstrap-server kafka:29092,kafka-2:29092,kafka-3:29092 \
+          --alter --entity-type topics --entity-name ${RESERVATIONS_EVENTS_TOPIC:-reservations.events} \
+          --add-config cleanup.policy=delete,retention.ms=${RESERVATIONS_EVENTS_RETENTION_MS:-604800000}
+        kafka-configs --bootstrap-server kafka:29092,kafka-2:29092,kafka-3:29092 \
+          --alter --entity-type topics --entity-name ${RESERVATIONS_ACTIVITY_TOPIC:-reservations.activity} \
+          --add-config cleanup.policy=delete,retention.ms=${RESERVATIONS_ACTIVITY_RETENTION_MS:-86400000}
     networks:
       - backend-net
 
@@ -407,7 +482,7 @@ services:
       MS_RESERVATIONS_URL: http://ms-reservations:8082
       MS_CATALOG_URL: http://ms-catalog:8081
       MS_AUDIT_URL: http://ms-audit:8084
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_BOOTSTRAP_SERVERS: "${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092,kafka-2:29092,kafka-3:29092}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:4200}"
     depends_on:
       ms-reservations:
@@ -486,6 +561,10 @@ volumes:
   postgres_data:
   zookeeper_data:
   zookeeper_log:
+  zookeeper2_data:
+  zookeeper2_log:
+  zookeeper3_data:
+  zookeeper3_log:
   kafka_data:
   kafka2_data:
   kafka3_data:
