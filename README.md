@@ -122,7 +122,7 @@ Kafka se configura con **dos listeners** para separar el tráfico de la red inte
 | `PLAINTEXT` | `0.0.0.0:29092` | `kafka:29092` | **Entre contenedores** (`backend-net`) |
 | `PLAINTEXT_HOST` | `0.0.0.0:9092` | `localhost:9092` | **Desde el host** (dev local, herramientas) |
 
-* **Desde dentro de Docker** (microservicios): `kafka:29092`. Así lo usan `ms-bff` y `ms-reservations` vía `KAFKA_BOOTSTRAP_SERVERS` (y `ms-reservations` espera a que Kafka esté `service_healthy` para iniciar).
+* **Desde dentro de Docker** (microservicios): `kafka:29092,kafka-2:29092,kafka-3:29092`. Así lo usan `ms-bff` y `ms-reservations` vía `KAFKA_BOOTSTRAP_SERVERS` (y `ms-reservations` espera a que Kafka esté `service_healthy` para iniciar).
 * **Desde el host local** (KafkaTool, consolas, scripts): `localhost:9092`, mapeado por la regla `ports: "9092:9092"`.
 
 ```bash
